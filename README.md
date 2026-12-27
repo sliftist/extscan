@@ -64,14 +64,37 @@ A partition that fails is reported and keeps its old scan, and the others are up
 To make the data for one partition by hand, add a size in MB as a third argument to extscan, and the file to write to as a
 fourth (without one it is printed). Everything at least that big is listed, the rest of each folder is added up in one line.
 
-Serve this folder with any static file server, and open http://localhost:8090/:
+Serve the page with Node.js 20.11 or newer, as root because the button runs `update.py`, and open http://localhost:8091/:
 
 ```
-python3 -m http.server 8090 --bind 127.0.0.1
+sudo node server.mjs
 ```
 
-The page shows file names, so think about who can reach it before you serve it to a network. It is a snapshot, and
-says when it was measured: run `update.py` and reload to update it.
+The page is a snapshot and says when it was measured. Its button "Update now" runs `update.py`, at most once every 15 minutes
+for everybody together. What it printed is in `data/update.log`.
+
+To reach it from other machines, set `EXTSCAN_HOST` to this machine's address in the local network (`EXTSCAN_PORT` changes the
+port). There is no login: everybody who can reach it sees the file names and can press the button, so never open it to the
+internet. A visitor can do nothing else: the server only knows the fixed addresses of the page, its data, `/status` and
+`/update`, runs one fixed command without a shell, and reads nothing else of a request.
+
+To have it always running, put this in `/etc/systemd/system/extscan.service` and run `systemctl enable --now extscan`:
+
+```
+[Unit]
+Description=Disk usage page
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Environment=EXTSCAN_HOST=192.168.1.10
+ExecStart=/usr/bin/node /path/to/extscan/server.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ## Limits
 

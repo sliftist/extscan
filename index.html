@@ -10,6 +10,11 @@
 body { margin: 0 auto; max-width: 1200px; padding: 20px; background: #15181d; color: #e4e7eb; font: 15px/1.4 system-ui, sans-serif; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 button:focus-visible { outline: 2px solid #7db4f5; }
+#top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 16px; }
+#update { padding: 8px 16px; background: #2b66a8; border-radius: 6px; font-weight: 600; }
+#update:hover { background: #3676bd; }
+#update:disabled { background: #2a3038; color: #a9b2bd; cursor: default; }
+#note { color: #ff9f80; }
 #machines { display: flex; flex-wrap: wrap; gap: 14px 28px; margin-bottom: 22px; }
 #machines h2 { margin: 0 0 6px; font-size: 18px; }
 .drives { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -39,6 +44,7 @@ button.row:hover { background: #20262e; }
 </style>
 </head>
 <body>
+<div id="top"><button id="update" hidden></button><span id="note"></span></div>
 <div id="machines"></div>
 <div id="path"></div>
 <div id="info"></div>
@@ -49,7 +55,7 @@ button.row:hover { background: #20262e; }
 // Each scan is one item: [name, bytes] is a file, [name, bytes, children] is a folder. The top one is named after the mount point.
 let disks, space;
 const $ = id => document.getElementById(id);
-const trees = {};
+let trees = {};
 const measured = {};
 function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -136,8 +142,37 @@ async function show() {
     }));
     scrollTo(0, 0);
 }
+let wasRunning = false, timer;
+/** Asks the server (server.mjs) how the update stands, or starts one, and shows it on the button. */
+async function checkUpdate(start) {
+    clearTimeout(timer);
+    let now;
+    try {
+        const res = await fetch(start ? "update" : "status", { method: start ? "POST" : "GET", cache: "no-store" });
+        if (!res.ok && res.status !== 429) throw new Error("the server says " + res.status);
+        now = await res.json();
+    } catch (e) {
+        $("note").textContent = "Updating is not possible: " + e.message;
+        timer = setTimeout(checkUpdate, 10000);
+        return;
+    }
+    const minutes = Math.ceil(now.wait / 60000);
+    $("update").hidden = false;
+    $("update").disabled = now.running || now.wait > 0;
+    $("update").textContent = now.running ? "Updating…" : now.wait > 0 ? "Can update again in " + minutes + " min" : "Update now";
+    $("note").textContent = now.failed && !now.running ? "Not every drive could be updated, see data/update.log on the server" : "";
+    if (wasRunning && !now.running) {
+        disks = undefined;
+        trees = {};
+        show();
+    }
+    wasRunning = now.running;
+    timer = setTimeout(checkUpdate, now.running ? 1000 : 10000);
+}
+$("update").onclick = () => checkUpdate(true);
 addEventListener("hashchange", show);
 show();
+checkUpdate();
 </script>
 </body>
 </html>
