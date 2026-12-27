@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk usage</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1200px; padding: 20px; background: #15181d; color: #e4e7eb; font: 15px/1.4 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+button:focus-visible { outline: 2px solid #7db4f5; }
+#tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+#tabs button { padding: 8px 14px; background: #20252c; border: 1px solid #333a44; border-radius: 6px; }
+#tabs button.on { background: #24446b; border-color: #5b9be6; }
+#path { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 4px; font-size: 17px; }
+#path button { padding: 2px 4px; color: #8cbcf5; overflow-wrap: anywhere; }
+#path button:last-child { color: #fff; font-weight: 600; }
+#info { color: #a9b2bd; margin-bottom: 14px; }
+#full { user-select: all; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.row { position: relative; display: flex; gap: 14px; width: 100%; padding: 7px 10px; border-bottom: 1px solid #262c34; }
+button.row:hover { background: #20262e; }
+.row.file, .row.rest { color: #b4bcc6; }
+.bar { position: absolute; left: 0; top: 2px; bottom: 2px; background: #24446b; border-radius: 3px; }
+.file .bar, .rest .bar { background: #30363f; }
+.row span { position: relative; }
+.size, .pct { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.size { width: 80px; } .pct { width: 50px; color: #a9b2bd; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<div id="path"></div>
+<div id="info"></div>
+<div id="list"></div>
+<script>
+// data/disks.json lists the scans: [{ "id": "<file name without .json>", "title": "<tab text>" }]
+// Each scan is one item: [name, bytes] is a file, [name, bytes, children] is a folder. The top one is named after the mount point.
+let disks;
+const $ = id => document.getElementById(id);
+const trees = {};
+function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+}
+function fmt(bytes) {
+    const gb = bytes / 2 ** 30;
+    return gb >= 1 ? gb.toFixed(1) + " GB" : (bytes / 2 ** 20).toFixed(0) + " MB";
+}
+function go(disk, names) { location.hash = [disk, ...names].map(encodeURIComponent).join("/"); }
+async function show() {
+    const [id, ...names] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
+    if (!disks) {
+        const res = await fetch("data/disks.json");
+        if (!res.ok) { $("info").textContent = "Could not load data/disks.json: " + res.status; return; }
+        disks = await res.json();
+    }
+    const disk = disks.find(d => d.id === id) || disks[0];
+    if (!disk) { $("info").textContent = "data/disks.json lists no scans"; return; }
+    $("tabs").replaceChildren(...disks.map(d => {
+        const b = el("button", d === disk ? "on" : "", d.title);
+        b.onclick = () => go(d.id, []);
+        return b;
+    }));
+    if (!trees[disk.id]) {
+        $("info").textContent = "Loading…";
+        const res = await fetch("data/" + disk.id + ".json");
+        if (!res.ok) { $("info").textContent = "Could not load the data: " + res.status; return; }
+        trees[disk.id] = await res.json();
+    }
+    let node = trees[disk.id];
+    const mount = node[0];
+    const walked = [];
+    for (const name of names) {
+        const next = node[2].find(c => c[0] === name && c[2]);
+        if (!next) break;
+        node = next;
+        walked.push(name);
+    }
+    $("path").replaceChildren(...[mount, ...walked].map((name, i) => {
+        const b = el("button", "", i ? "› " + name : name);
+        b.onclick = () => go(disk.id, walked.slice(0, i));
+        return b;
+    }));
+    const full = [mount === "/" ? "" : mount, ...walked].join("/") || "/";
+    $("info").replaceChildren(fmt(node[1]) + "  in  ", el("span", "", full));
+    $("info").lastChild.id = "full";
+    const rest = node[1] - node[2].reduce((sum, c) => sum + c[1], 0);
+    const rows = [...node[2]];
+    if (rest > 0) rows.push(["everything smaller", rest, null]);
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    $("list").replaceChildren(...rows.map(([name, bytes, children]) => {
+        const row = el(children ? "button" : "div", "row " + (children ? "dir" : children === null ? "rest" : "file"));
+        const bar = el("div", "bar");
+        bar.style.width = bytes / max * 100 + "%";
+        row.append(bar, el("span", "size", fmt(bytes)), el("span", "pct", (bytes / node[1] * 100).toFixed(0) + "%"),
+            el("span", "name", name + (children ? "/" : "")));
+        if (children) row.onclick = () => go(disk.id, [...walked, name]);
+        return row;
+    }));
+    scrollTo(0, 0);
+}
+addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
