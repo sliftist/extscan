@@ -40,12 +40,13 @@ This prints a tree of everything of 1 GB or more, six levels deep. The summary g
 
 ## Web page
 
-`index.html` lets you click through the folders. Add a size in MB as a third argument to get JSON for it. Everything at least
-that big is listed, and the rest of each folder is added up in one line:
+`index.html` lets you click through the folders. Add a size in MB as a third argument to get JSON for it, and the file to write
+it to as a fourth (without one it is printed). Everything at least that big is listed, and the rest of each folder is added up
+in one line:
 
 ```
 mkdir -p data
-sudo ./extscan /dev/nvme0n1p1 /mnt/data 5 > data/data.json
+sudo ./extscan /dev/nvme0n1p1 /mnt/data 5 data/data.json
 ```
 
 List the scans in `data/disks.json`. `id` is the file name without `.json`, `title` is the text of the tab:

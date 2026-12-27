@@ -208,8 +208,8 @@ static void json(uint32_t ino) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 4) { fprintf(stderr, "usage: extscan <partition> <mount point> [MB: print JSON of everything at least this big]\n"); return 1; }
-    if (argc == 4) {
+    if (argc < 3 || argc > 5) { fprintf(stderr, "usage: extscan <partition> <mount point> [MB: print JSON of everything at least this big] [file to write the JSON to]\n"); return 1; }
+    if (argc >= 4) {
         BIG = strtoull(argv[3], NULL, 10) << 20;
         if (!BIG) { fprintf(stderr, "bad size\n"); return 1; }
     }
@@ -258,6 +258,17 @@ int main(int argc, char **argv) {
     qsort(big, bigCount, sizeof *big, byWeight);
     fprintf(stderr, "%s: %.1fG in %lu inodes | deleted but still open %.1fG | journal/system %.1fG | no path found %.1fG | %lu odd structures skipped | %.1fs\n",
         argv[1], all / GIB, (unsigned long)count, open_ / GIB, system_ / GIB, lost / GIB, (unsigned long)skipped, secs());
-    if (argc == 4) json(2); else tree(2, 0);
+    if (argc < 5) {
+        if (argc == 4) json(2); else tree(2, 0);
+        return 0;
+    }
+    // Written beside the file and then renamed, so that the page never reads half a scan.
+    char *part;
+    if (asprintf(&part, "%s.part", argv[4]) < 0) die("alloc");
+    if (!freopen(part, "w", stdout)) die(part);
+    json(2);
+    if (ferror(stdout) || fclose(stdout)) die(part);
+    if (rename(part, argv[4])) die(argv[4]);
+    fprintf(stderr, "written: %s\n", argv[4]);
     return 0;
 }
