@@ -40,6 +40,7 @@ button.row:hover { background: #20262e; }
 let disks;
 const $ = id => document.getElementById(id);
 const trees = {};
+const measured = {};
 function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -54,7 +55,7 @@ function go(disk, names) { location.hash = [disk, ...names].map(encodeURICompone
 async function show() {
     const [id, ...names] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
     if (!disks) {
-        const res = await fetch("data/disks.json");
+        const res = await fetch("data/disks.json", { cache: "no-cache" });
         if (!res.ok) { $("info").textContent = "Could not load data/disks.json: " + res.status; return; }
         disks = await res.json();
     }
@@ -67,9 +68,10 @@ async function show() {
     }));
     if (!trees[disk.id]) {
         $("info").textContent = "Loading…";
-        const res = await fetch("data/" + disk.id + ".json");
+        const res = await fetch("data/" + disk.id + ".json", { cache: "no-cache" });
         if (!res.ok) { $("info").textContent = "Could not load the data: " + res.status; return; }
         trees[disk.id] = await res.json();
+        measured[disk.id] = new Date(res.headers.get("Last-Modified")).toLocaleString();
     }
     let node = trees[disk.id];
     const mount = node[0];
@@ -86,8 +88,9 @@ async function show() {
         return b;
     }));
     const full = [mount === "/" ? "" : mount, ...walked].join("/") || "/";
-    $("info").replaceChildren(fmt(node[1]) + "  in  ", el("span", "", full));
-    $("info").lastChild.id = "full";
+    const path = el("span", "", full);
+    path.id = "full";
+    $("info").replaceChildren(fmt(node[1]) + "  in  ", path, "  measured " + measured[disk.id]);
     const rest = node[1] - node[2].reduce((sum, c) => sum + c[1], 0);
     const rows = [...node[2]];
     if (rest > 0) rows.push(["everything smaller", rest, null]);

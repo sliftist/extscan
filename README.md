@@ -40,31 +40,37 @@ This prints a tree of everything of 1 GB or more, six levels deep. The summary g
 
 ## Web page
 
-`index.html` lets you click through the folders. Add a size in MB as a third argument to get JSON for it, and the file to write
-it to as a fourth (without one it is printed). Everything at least that big is listed, and the rest of each folder is added up
-in one line:
-
-```
-mkdir -p data
-sudo ./extscan /dev/nvme0n1p1 /mnt/data 5 data/data.json
-```
-
-List the scans in `data/disks.json`. `id` is the file name without `.json`, `title` is the text of the tab:
+`index.html` lets you click through the folders of any number of partitions, one tab each. List them once in `data/disks.json`:
 
 ```
 [
-    { "id": "data", "title": "server /mnt/data" }
+    { "id": "data", "title": "this machine /mnt/data", "partition": "/dev/nvme0n1p1", "mount": "/mnt/data" },
+    { "id": "server", "title": "server /", "partition": "/dev/sda2", "mount": "/", "host": "root@server" }
 ]
 ```
 
-Then serve this folder with any static file server, and open http://localhost:8090/:
+`id` is any short name without spaces, `title` is the text of the tab. A partition with a `host` is on another machine: it is
+scanned over ssh, which has to work as root without a password. Nothing is installed there.
+
+Then this one command scans all of them at the same time and updates the page. It needs Python 3 and builds extscan when needed:
+
+```
+sudo ./update.py
+```
+
+A partition that fails is reported and keeps its old scan, and the others are updated.
+
+To make the data for one partition by hand, add a size in MB as a third argument to extscan, and the file to write to as a
+fourth (without one it is printed). Everything at least that big is listed, the rest of each folder is added up in one line.
+
+Serve this folder with any static file server, and open http://localhost:8090/:
 
 ```
 python3 -m http.server 8090 --bind 127.0.0.1
 ```
 
-The page shows file names, so think about who can reach it before you serve it to a network. It is a snapshot: scan again and
-reload to update it.
+The page shows file names, so think about who can reach it before you serve it to a network. It is a snapshot, and
+says when it was measured: run `update.py` and reload to update it.
 
 ## Limits
 
