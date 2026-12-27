@@ -40,17 +40,18 @@ This prints a tree of everything of 1 GB or more, six levels deep. The summary g
 
 ## Web page
 
-`index.html` lets you click through the folders of any number of partitions, one tab each. List them once in `data/disks.json`:
+`index.html` shows every machine with its drives and how much is free on each, and lets you click through the folders of a drive.
+List the drives once in `data/disks.json`:
 
 ```
 [
-    { "id": "data", "title": "this machine /mnt/data", "partition": "/dev/nvme0n1p1", "mount": "/mnt/data" },
-    { "id": "server", "title": "server /", "partition": "/dev/sda2", "mount": "/", "host": "root@server" }
+    { "id": "data", "machine": "this machine", "partition": "/dev/nvme0n1p1", "mount": "/mnt/data" },
+    { "id": "server", "machine": "server", "partition": "/dev/sda2", "mount": "/", "host": "root@server" }
 ]
 ```
 
-`id` is any short name without spaces, `title` is the text of the tab. A partition with a `host` is on another machine: it is
-scanned over ssh, which has to work as root without a password. Nothing is installed there.
+`id` is any short name without spaces, `machine` is the title the drive is shown under. A drive with a `host` is on another
+machine: it is scanned over ssh, which has to work as root without a password. Nothing is installed there.
 
 Then this one command scans all of them at the same time and updates the page. It needs Python 3 and builds extscan when needed:
 

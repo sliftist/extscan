@@ -10,9 +10,18 @@
 body { margin: 0 auto; max-width: 1200px; padding: 20px; background: #15181d; color: #e4e7eb; font: 15px/1.4 system-ui, sans-serif; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 button:focus-visible { outline: 2px solid #7db4f5; }
-#tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-#tabs button { padding: 8px 14px; background: #20252c; border: 1px solid #333a44; border-radius: 6px; }
-#tabs button.on { background: #24446b; border-color: #5b9be6; }
+#machines { display: flex; flex-wrap: wrap; gap: 14px 28px; margin-bottom: 22px; }
+#machines h2 { margin: 0 0 6px; font-size: 18px; }
+.drives { display: flex; flex-wrap: wrap; gap: 8px; }
+.drives button { width: 220px; padding: 8px 12px; background: #20252c; border: 1px solid #333a44; border-radius: 6px; }
+.drives button:hover { border-color: #5b9be6; }
+.drives button.on { background: #24446b; border-color: #5b9be6; }
+.drives b, .drives small { display: block; overflow-wrap: anywhere; }
+.drives small { color: #b4bcc6; }
+.used { height: 6px; margin: 6px 0; background: #3a424d; border-radius: 3px; overflow: hidden; }
+.used div { height: 100%; background: #6aa8f0; }
+.full .used div { background: #ef7d5b; }
+.full .free { color: #ff9f80; }
 #path { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 4px; font-size: 17px; }
 #path button { padding: 2px 4px; color: #8cbcf5; overflow-wrap: anywhere; }
 #path button:last-child { color: #fff; font-weight: 600; }
@@ -30,14 +39,15 @@ button.row:hover { background: #20262e; }
 </style>
 </head>
 <body>
-<div id="tabs"></div>
+<div id="machines"></div>
 <div id="path"></div>
 <div id="info"></div>
 <div id="list"></div>
 <script>
-// data/disks.json lists the scans: [{ "id": "<file name without .json>", "title": "<tab text>" }]
+// data/disks.json lists the drives: [{ "id": "<file name of its scan without .json>", "machine": "<title it is shown under>", "mount": "/" }]
+// data/space.json says how full each is, by its id: { "<id>": { "size": bytes, "used": bytes, "free": bytes } }
 // Each scan is one item: [name, bytes] is a file, [name, bytes, children] is a folder. The top one is named after the mount point.
-let disks;
+let disks, space;
 const $ = id => document.getElementById(id);
 const trees = {};
 const measured = {};
@@ -52,19 +62,39 @@ function fmt(bytes) {
     return gb >= 1 ? gb.toFixed(1) + " GB" : (bytes / 2 ** 20).toFixed(0) + " MB";
 }
 function go(disk, names) { location.hash = [disk, ...names].map(encodeURIComponent).join("/"); }
+function driveButton(d, on) {
+    const b = el("button", on ? "on" : "");
+    b.append(el("b", "", d.mount));
+    const s = space[d.id];
+    if (s) {
+        const part = s.used / (s.used + s.free); // as df counts it: without what is reserved for root
+        if (part >= 0.9) b.classList.add("full");
+        const used = el("div", "used");
+        used.append(el("div"));
+        used.firstChild.style.width = part * 100 + "%";
+        b.append(used, el("span", "free", fmt(s.free) + " free"), el("small", "", "of " + fmt(s.size) + ", " + Math.ceil(part * 100) + "% used"));
+    }
+    b.onclick = () => go(d.id, []);
+    return b;
+}
 async function show() {
     const [id, ...names] = location.hash.slice(1).split("/").filter(Boolean).map(decodeURIComponent);
     if (!disks) {
         const res = await fetch("data/disks.json", { cache: "no-cache" });
         if (!res.ok) { $("info").textContent = "Could not load data/disks.json: " + res.status; return; }
+        const spaceRes = await fetch("data/space.json", { cache: "no-cache" });
+        space = spaceRes.ok ? await spaceRes.json() : {};
         disks = await res.json();
     }
     const disk = disks.find(d => d.id === id) || disks[0];
     if (!disk) { $("info").textContent = "data/disks.json lists no scans"; return; }
-    $("tabs").replaceChildren(...disks.map(d => {
-        const b = el("button", d === disk ? "on" : "", d.title);
-        b.onclick = () => go(d.id, []);
-        return b;
+    document.title = disk.machine + " " + disk.mount + " disk usage";
+    $("machines").replaceChildren(...[...new Set(disks.map(d => d.machine))].map(machine => {
+        const drives = el("div", "drives");
+        drives.append(...disks.filter(d => d.machine === machine).map(d => driveButton(d, d === disk)));
+        const box = el("section");
+        box.append(el("h2", "", machine), drives);
+        return box;
     }));
     if (!trees[disk.id]) {
         $("info").textContent = "Loading…";

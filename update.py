@@ -42,18 +42,47 @@ def scan(disk):
     return f"{log}\n{time.time() - start:.1f}s"
 
 
+def space(disk):
+    """What df says of the drive, in bytes."""
+    command = ["df", "-B1", "--output=size,used,avail", disk["mount"]]
+    if disk.get("host"):
+        command = ["ssh", *SSH, disk["host"], *command]
+    out = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60, text=True).stdout
+    try:
+        size, used, free = map(int, out.splitlines()[-1].split())
+    except (IndexError, ValueError):
+        raise RuntimeError(f"{' '.join(command)}: {out}") from None
+    return {"size": size, "used": used, "free": free}
+
+
+def update(disk):
+    log = scan(disk)
+    return log, space(disk)
+
+
 def main():
     subprocess.run(["make", "-C", HERE], check=True)
     with open(os.path.join(DATA, "disks.json"), encoding="utf-8") as f:
         disks = json.load(f)
+    space_file = os.path.join(DATA, "space.json")
+    spaces = {}
+    if os.path.exists(space_file):
+        with open(space_file, encoding="utf-8") as f:
+            spaces = json.load(f)
     failed = 0
     with ThreadPoolExecutor(max(1, len(disks))) as pool:
-        for disk, job in [(d, pool.submit(scan, d)) for d in disks]:
+        for disk, job in [(d, pool.submit(update, d)) for d in disks]:
+            name = f"{disk['machine']} {disk['mount']}"
             try:
-                print(f"UPDATED {disk['title']}\n{job.result()}\n", flush=True)
+                log, now = job.result()
+                spaces[disk["id"]] = now
+                print(f"UPDATED {name}: {now['free'] / 2 ** 30:.1f} GB free of {now['size'] / 2 ** 30:.1f} GB\n{log}\n", flush=True)
             except Exception as e:
                 failed += 1
-                print(f"FAILED {disk['title']}, the page keeps its old scan\n{e}\n", flush=True)
+                print(f"FAILED {name}, the page keeps its old numbers\n{e}\n", flush=True)
+    with open(space_file + ".part", "w", encoding="utf-8") as f:
+        json.dump(spaces, f, indent=4)
+    os.replace(space_file + ".part", space_file)
     sys.exit(1 if failed else 0)
 
 
